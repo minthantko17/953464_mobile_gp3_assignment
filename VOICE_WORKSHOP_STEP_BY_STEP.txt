@@ -1,0 +1,387 @@
+Flutter Voice Workshop (Speech-to-Text) - Detailed Step-by-Step
+
+Goal
+Build a Flutter app with 3 core methods:
+1) initialize() -> Prepare speech recognition
+2) startListening() -> Convert voice to text
+3) stopListening() -> Stop listening
+
+Project Structure (target)
+- lib/main.dart
+- lib/screens/home_screen.dart
+- lib/services/voice_service.dart
+- android/app/src/main/AndroidManifest.xml
+- ios/Runner/Info.plist
+- pubspec.yaml
+
+==================================================
+STEP 1) Add package dependency
+==================================================
+File: pubspec.yaml
+Where: inside dependencies:
+
+Code to add:
+  speech_to_text: ^7.0.0
+
+Example dependencies block:
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  speech_to_text: ^7.0.0
+
+Then run:
+flutter pub get
+
+Expected Output:
+- Terminal finishes without dependency errors.
+- You see a success message similar to "Got dependencies".
+- `pubspec.lock` is updated.
+
+==================================================
+STEP 2) Create VoiceService with 3 core methods
+==================================================
+File: lib/services/voice_service.dart
+Where: replace entire file content with this
+
+Code:
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+
+class VoiceService {
+  final SpeechToText _speechToText = SpeechToText();
+
+  bool get isAvailable => _speechToText.isAvailable;
+  bool get isListening => _speechToText.isListening;
+
+  // 1) initialize() -> open speech recognition engine
+  Future<bool> initialize() async {
+    return _speechToText.initialize(
+      debugLogging: false,
+    );
+  }
+
+  // 2) startListening() -> convert voice to text
+  Future<void> startListening({
+    required void Function(SpeechRecognitionResult result) onResult,
+    void Function(String errorMessage)? onError,
+  }) async {
+    if (!isAvailable) {
+      final initialized = await initialize();
+      if (!initialized) {
+        onError?.call('Speech recognition is not available on this device.');
+        return;
+      }
+    }
+
+    await _speechToText.listen(
+      onResult: onResult,
+      listenMode: ListenMode.confirmation,
+      partialResults: true,
+      cancelOnError: true,
+      localeId: 'en_US',
+    );
+  }
+
+  // 3) stopListening() -> stop recording/listening
+  Future<void> stopListening() async {
+    if (!isListening) {
+      return;
+    }
+    await _speechToText.stop();
+  }
+}
+
+Expected Output:
+- No red underline/import error in this file.
+- `VoiceService` now clearly contains `initialize()`, `startListening()`, `stopListening()`.
+
+==================================================
+STEP 3) Build workshop UI (HomeScreen)
+==================================================
+File: lib/screens/home_screen.dart
+Where: replace entire file content with this
+
+Code:
+import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+
+import '../services/voice_service.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final VoiceService _voiceService = VoiceService();
+
+  String _recognizedText = 'Tap the mic and start speaking...';
+  String _status = 'Ready';
+  bool _isInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeSpeech();
+  }
+
+  // Calls initialize() when screen starts
+  Future<void> _initializeSpeech() async {
+    setState(() {
+      _status = 'Initializing speech recognition...';
+    });
+
+    final available = await _voiceService.initialize();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _isInitialized = available;
+      _status = available
+          ? 'Speech recognition is ready.'
+          : 'Speech recognition is unavailable.';
+    });
+  }
+
+  // Calls startListening()
+  Future<void> _startListening() async {
+    if (!_isInitialized) {
+      setState(() {
+        _status = 'Please wait until speech recognition is ready.';
+      });
+      return;
+    }
+
+    setState(() {
+      _status = 'Listening...';
+    });
+
+    await _voiceService.startListening(
+      onResult: _onSpeechResult,
+      onError: _onSpeechError,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (_voiceService.isListening) {
+      setState(() {
+        _status = 'Listening...';
+      });
+    }
+  }
+
+  // Calls stopListening()
+  Future<void> _stopListening() async {
+    await _voiceService.stopListening();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _status = 'Stopped listening.';
+    });
+  }
+
+  void _onSpeechResult(SpeechRecognitionResult result) {
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _recognizedText = result.recognizedWords.isEmpty
+          ? 'I could not catch that. Please try again.'
+          : result.recognizedWords;
+
+      if (result.finalResult) {
+        _status = 'Final result received.';
+      }
+    });
+  }
+
+  void _onSpeechError(String message) {
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _status = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isListening = _voiceService.isListening;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Voice Workshop'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _recognizedText,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Status: $_status',
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            const Spacer(),
+            ElevatedButton.icon(
+              onPressed: isListening ? null : _startListening,
+              icon: const Icon(Icons.mic),
+              label: const Text('Start Listening'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: isListening ? _stopListening : null,
+              icon: const Icon(Icons.stop_circle_outlined),
+              label: const Text('Stop Listening'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Expected Output:
+- Screen shows title "Voice Workshop".
+- You see text area, status line, Start Listening button, Stop Listening button.
+- On app start, status briefly shows initialization text.
+
+==================================================
+STEP 4) Connect HomeScreen in main.dart
+==================================================
+File: lib/main.dart
+Where: replace entire file content with this
+
+Code:
+import 'package:flutter/material.dart';
+
+import 'screens/home_screen.dart';
+
+void main() {
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Speech Workshop',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+      ),
+      home: const HomeScreen(),
+    );
+  }
+}
+
+Expected Output:
+- App launches directly into `HomeScreen`.
+- No counter/demo page appears.
+
+==================================================
+STEP 5) Android microphone permission
+==================================================
+File: android/app/src/main/AndroidManifest.xml
+Where: inside <manifest ...> and before <application>
+
+Code to add:
+<uses-permission android:name="android.permission.RECORD_AUDIO"/>
+
+Example beginning:
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <application
+      ...
+
+Expected Output:
+- Android app can request/use microphone permission.
+- No microphone permission crash when starting listening.
+
+==================================================
+STEP 6) iOS microphone permission
+==================================================
+File: ios/Runner/Info.plist
+Where: inside <dict>
+
+Code to add:
+<key>NSMicrophoneUsageDescription</key>
+<string>This app needs microphone access for speech recognition.</string>
+
+Expected Output:
+- iOS shows permission dialog with this message.
+- Speech recognition is allowed after user grants permission.
+
+==================================================
+STEP 7) Run app
+==================================================
+Commands:
+flutter pub get
+flutter run
+
+Expected Output:
+- App builds successfully and opens on device/emulator.
+- No missing package/import errors.
+
+==================================================
+STEP 8) Functional test flow
+==================================================
+Manual test flow:
+1) Open app
+2) Wait until status says speech is ready
+3) Tap Start Listening and speak
+4) Verify recognized text appears
+5) Tap Stop Listening
+
+Expected Output:
+- Status changes to "Listening..." after tapping Start.
+- Recognized words appear in the card while speaking.
+- Status changes to "Stopped listening." after tapping Stop.
+- Start button disabled while listening; Stop button enabled while listening.
+
+==================================================
+STEP 9) Quick troubleshooting
+==================================================
+If initialize() returns false:
+- Check microphone permission on device
+- Check if emulator/simulator supports microphone
+
+Expected Output after fix:
+- Status changes from unavailable to ready.
+
+If no text appears:
+- Speak clearly in a quiet place
+- Confirm recognition service is available on device
+
+Expected Output after fix:
+- Partial/final recognized words appear on screen.
+
+If build has issues after changing permissions:
+- flutter clean
+- flutter pub get
+- flutter run
+
+Expected Output after fix:
+- Build succeeds and app launches normally.
