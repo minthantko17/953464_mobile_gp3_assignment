@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../services/voice_service.dart';
 
@@ -58,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _voiceService.startListening(
       onResult: _onSpeechResult,
       onError: _onSpeechError,
+      onStopped: _onListeningStopped,
     );
 
     if (!mounted) {
@@ -73,7 +73,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _stopListening() async {
     await _voiceService.stopListening();
+    _onListeningStopped();
+  }
 
+  void _onListeningStopped() {
     if (!mounted) {
       return;
     }

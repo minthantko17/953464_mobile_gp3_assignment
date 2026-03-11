@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class VoiceService {
   final SpeechToText _speechToText = SpeechToText();
@@ -19,6 +18,7 @@ class VoiceService {
   Future<void> startListening({
     required void Function(SpeechRecognitionResult result) onResult,
     void Function(String errorMessage)? onError,
+    void Function()? onStopped,
   }) async {
     if (!isAvailable) {
       final initialized = await initialize();
@@ -36,9 +36,10 @@ class VoiceService {
       localeId: 'en_US',
     );
 
-    // Start 10-second timer for automatic stopping
-    _timer = Timer(Duration(seconds: 10), () {
-      stopListening();
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 10), () async {
+      await stopListening();
+      onStopped?.call();
     });
   }
 
